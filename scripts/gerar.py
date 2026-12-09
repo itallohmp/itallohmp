@@ -3,13 +3,15 @@
 
     GH_TOKEN=<token> python scripts/gerar.py
 
-Com GH_TOKEN, soma as linguagens dos repositórios na API do GitHub (os privados
-entram) e refaz o quadro de linguagens. Sem ele, refaz só as imagens fixas (projetos e
-stack) e deixa as linguagens como estão. Só usa a biblioteca padrão: a tarefa diária não instala nada.
+Com GH_TOKEN, busca na API do GitHub o calendário de contribuições do último ano e
+as linguagens dos repositórios (os privados entram) e refaz esses dois quadros. O
+calendário sai sem números: só a intensidade de cada dia. Sem o token, refaz só as
+imagens fixas (projetos e stack) e deixa os outros como estão. Só usa a biblioteca padrão: a tarefa diária não instala nada.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import time
@@ -30,10 +32,12 @@ TEMAS = {
     "claro": {
         "fundo": "#ffffff", "borda": "#d0d7de", "tinta": "#1f2328", "fraco": "#59636e",
         "pilula": "#f6f8fa", "tracejado": "#d8dee4", "verde": "#1a7f37", "azul": "#0969da",
+        "niveis": ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"],
     },
     "escuro": {
         "fundo": "#0d1117", "borda": "#30363d", "tinta": "#e6edf3", "fraco": "#8d96a0",
         "pilula": "#161b22", "tracejado": "#21262d", "verde": "#3fb950", "azul": "#4493f8",
+        "niveis": ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"],
     },
 }
 
@@ -78,6 +82,8 @@ STACK = [
                ("linux", "Linux"), ("githubactions", "GitHub Actions"), ("gitlab", "GitLab"),
                ("amazonwebservices", "AWS"), ("kubernetes", "Kubernetes")]),
 ]
+
+MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
 # ---------------------------------------------------------------- desenho
 
@@ -205,6 +211,39 @@ def desenhar_stack(tema) -> str:
     return svg(L, altura, [cartao(L, altura, t), *corpo], f"stack: {nomes}")
 
 
+def desenhar_atividade(semanas, tema) -> str:
+    """O calendário do último ano, sem total nem contagem: cada dia é só um tom de verde,
+    do mais claro (nada) ao mais escuro (os dias mais cheios do ano)."""
+    t, L = TEMAS[tema], 836
+    corpo = [texto(24, 34, "atividade dos últimos 12 meses", 12, t["fraco"], MONO)]
+    gx, gy, passo, lado = 56, 78, 14, 11
+    ultima_col = -9
+    for col, semana in enumerate(semanas):
+        for dia in semana:
+            linha = dia["dia_semana"]
+            corpo.append(f'<rect x="{gx + col * passo}" y="{gy + linha * passo}" width="{lado}" '
+                         f'height="{lado}" rx="2" fill="{t["niveis"][dia["nivel"]]}"/>')
+            data = dt.date.fromisoformat(dia["data"])
+            if data.day == 1 and col - ultima_col >= 3 and col > 0:
+                corpo.append(texto(gx + col * passo, gy - 8, MESES[data.month - 1], 11, t["fraco"]))
+                ultima_col = col
+    for rotulo, linha in (("seg", 1), ("qua", 3), ("sex", 5)):
+        corpo.append(texto(24, gy + linha * passo + 9, rotulo, 11, t["fraco"]))
+    base = gy + 7 * passo + 14
+    corpo.append(texto(gx, base, "inclui os repositórios privados, de cliente", 11, t["fraco"]))
+    fim = gx + len(semanas) * passo - 3
+    x = fim - largura_sans("mais", 11)
+    corpo.append(texto(x, base, "mais", 11, t["fraco"]))
+    x -= 4 + 5 * (lado + 3)
+    for nivel in range(5):
+        corpo.append(f'<rect x="{x + nivel * (lado + 3):g}" y="{base - 9}" width="{lado}" height="{lado}" '
+                     f'rx="2" fill="{t["niveis"][nivel]}"/>')
+    corpo.append(texto(x - 4, base, "menos", 11, t["fraco"], ancora="end"))
+    altura = base + 24
+    return svg(L, altura, [cartao(L, altura, t), *corpo],
+               "calendário de atividade dos últimos 12 meses, incluindo repositórios privados")
+
+
 def desenhar_linguagens(linguagens, tema) -> str:
     t, L = TEMAS[tema], 836
     corpo = [texto(24, 34, "linguagens", 12, t["fraco"], MONO)]
@@ -253,9 +292,12 @@ def graphql(token: str, consulta: str, variaveis: dict | None = None) -> dict:
     raise AssertionError("inalcançável")
 
 
-CONSULTA_LINGUAGENS = """
+CONSULTA = """
 query($login: String!) {
   user(login: $login) {
+    contributionsCollection {
+      contributionCalendar { weeks { contributionDays { date weekday contributionLevel } } }
+    }
     repositories(ownerAffiliations: OWNER, isFork: false, first: 100) {
       nodes { languages(first: 20) { edges { size node { name color } } } }
     }
@@ -263,9 +305,17 @@ query($login: String!) {
 }"""
 
 
-def buscar(token: str) -> list[tuple[str, float, str]]:
-    """As cinco linguagens com mais código (em bytes) somando todos os repositórios."""
-    repos = graphql(token, CONSULTA_LINGUAGENS, {"login": USUARIO})["user"]["repositories"]["nodes"]
+NIVEIS = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
+
+
+def buscar(token: str) -> tuple[list, list[tuple[str, float, str]]]:
+    """As semanas do calendário (só o nível de cada dia, que a API já dá em quartis) e as
+    cinco linguagens com mais código (em bytes) somando todos os repositórios."""
+    perfil = graphql(token, CONSULTA, {"login": USUARIO})["user"]
+    semanas = [[{"data": d["date"], "dia_semana": d["weekday"], "nivel": NIVEIS[d["contributionLevel"]]}
+                for d in s["contributionDays"]]
+               for s in perfil["contributionsCollection"]["contributionCalendar"]["weeks"]]
+    repos = perfil["repositories"]["nodes"]
     tamanhos: dict[str, list] = {}
     for r in repos:
         for aresta in r["languages"]["edges"]:
@@ -277,7 +327,7 @@ def buscar(token: str) -> list[tuple[str, float, str]]:
     resto = round(100 - sum(p for _, p, _ in linguagens), 1)
     if resto > 0:
         linguagens.append(("outras", resto, "#8c959f"))
-    return linguagens
+    return semanas, linguagens
 
 
 # ---------------------------------------------------------------- saída
@@ -295,10 +345,11 @@ def main() -> None:
         gravar(f"stack-{tema}.svg", desenhar_stack(tema))
     token = os.environ.get("GH_TOKEN")
     if not token:
-        print("sem GH_TOKEN: linguagens mantidas como estão")
+        print("sem GH_TOKEN: atividade e linguagens mantidas como estão")
         return
-    linguagens = buscar(token)
+    semanas, linguagens = buscar(token)
     for tema in TEMAS:
+        gravar(f"atividade-{tema}.svg", desenhar_atividade(semanas, tema))
         gravar(f"linguagens-{tema}.svg", desenhar_linguagens(linguagens, tema))
     print(", ".join(f"{nome} {pct:g}%" for nome, pct, _ in linguagens))
 

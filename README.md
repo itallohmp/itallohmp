@@ -20,6 +20,8 @@ atuo nos projetos **do início ao fim**, do banco de dados ao serviço no ar, co
 
 <sub>o sistema da invicta e o painel são privados, de cliente. o funcionamento dá pra mostrar numa call.</sub>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/atividade-escuro.svg"><img src="assets/atividade-claro.svg" width="100%" alt="calendário de atividade dos últimos 12 meses, incluindo os repositórios privados de cliente"></picture>
+
 <br/>
 
 ### stack
