@@ -1,10 +1,3 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/estatisticas-escuro.svg">
-  <img alt="estatísticas dos últimos 12 meses: contribuições, commits, pull requests, calendário de contribuições e linguagens" src="assets/estatisticas-claro.svg" width="100%">
-</picture>
-
-<br/>
-
 ### olá, pessoal. me chamo itallo.
 
 formado em **análise e desenvolvimento de sistemas** e cursando pós-graduação em **python**.
@@ -14,7 +7,7 @@ atuo nos projetos **do início ao fim**, do banco de dados ao serviço no ar, co
 - **banco**: modelagem, migrações e consultas que aguentam o dia a dia.
 - **servidor**: subo os serviços, aponto o domínio e direciono o tráfego.
 - **segurança**: senhas com argon2id, jwt com refresh em cookie httponly, rate limit e cabeçalhos de segurança, desde o primeiro commit.
-- **resiliência**: timeouts, retries com backoff, circuit breaker e idempotência, pra uma integração fora do ar não derrubar o sistema.
+- **resiliência**: timeout em toda chamada externa, nova tentativa do que falhou e idempotência (a cobrança sai uma vez só, mesmo que o envio se repita), pra uma integração fora do ar não derrubar o sistema.
 - **ci/cd**: cada mudança passa pelos testes e vai pro ar sem deploy na mão.
 - **testes**: unitários e de ponta a ponta, pra mexer no código sem medo.
 
@@ -31,14 +24,12 @@ atuo nos projetos **do início ao fim**, do banco de dados ao serviço no ar, co
 
 ### stack
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/stack-escuro.svg"><img src="assets/stack-claro.svg" width="100%" alt="stack: React, TypeScript, JavaScript, Python, FastAPI, Django, Flask, PostgreSQL, JWT, Argon2id, rate limit, circuit breaker, Docker, NGINX, GitHub Actions, GitLab e mais"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/stack-escuro.svg"><img src="assets/stack-claro.svg" width="100%" alt="stack: React, TypeScript, JavaScript, Python, FastAPI, Django, Flask, PostgreSQL, JWT, Argon2id, rate limit, timeouts, idempotência, Docker, NGINX, GitHub Actions, GitLab e mais"></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/linguagens-escuro.svg"><img src="assets/linguagens-claro.svg" width="100%" alt="linguagens nos meus repositórios: Python, TypeScript, HTML, CSS e Shell"></picture>
 
 <br/>
 
 ### contato
 
-[github](https://github.com/itallohmp)
-
-<br/>
-
-<sub>os números lá de cima são reais e se atualizam todo dia. <a href="scripts/gerar.py">veja como</a>.</sub>
+[linkedin](https://www.linkedin.com/in/itallopolito/) · [itallomp@hotmail.com](mailto:itallomp@hotmail.com)

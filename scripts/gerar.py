@@ -3,14 +3,13 @@
 
     GH_TOKEN=<token> python scripts/gerar.py
 
-Com GH_TOKEN, busca os números do último ano na API do GitHub e refaz o quadro de
-estatísticas. Sem ele, refaz só as imagens fixas (projetos e stack) e deixa as
-estatísticas como estão. Só usa a biblioteca padrão: a tarefa diária não instala nada.
+Com GH_TOKEN, soma as linguagens dos repositórios na API do GitHub (os privados
+entram) e refaz o quadro de linguagens. Sem ele, refaz só as imagens fixas (projetos e
+stack) e deixa as linguagens como estão. Só usa a biblioteca padrão: a tarefa diária não instala nada.
 """
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import os
 import time
@@ -31,12 +30,10 @@ TEMAS = {
     "claro": {
         "fundo": "#ffffff", "borda": "#d0d7de", "tinta": "#1f2328", "fraco": "#59636e",
         "pilula": "#f6f8fa", "tracejado": "#d8dee4", "verde": "#1a7f37", "azul": "#0969da",
-        "niveis": ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"],
     },
     "escuro": {
         "fundo": "#0d1117", "borda": "#30363d", "tinta": "#e6edf3", "fraco": "#8d96a0",
         "pilula": "#161b22", "tracejado": "#21262d", "verde": "#3fb950", "azul": "#4493f8",
-        "niveis": ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"],
     },
 }
 
@@ -74,15 +71,13 @@ STACK = [
     ("banco de dados", [("postgresql", "PostgreSQL"), ("sqlite", "SQLite"), ("sqlalchemy", "SQLAlchemy")]),
     ("segurança", [("jsonwebtokens", "JWT"), ("argon2id", "Argon2id"), ("ratelimit", "Rate limit"),
                    ("cabecalhos", "CSP · HSTS"), ("segredos", "Segredos cifrados"), ("auditoria", "Auditoria")]),
-    ("resiliência", [("circuitbreaker", "Circuit breaker"), ("timeouts", "Timeouts"),
-                     ("retries", "Retries com backoff"), ("idempotencia", "Idempotência")]),
+    ("resiliência", [("timeouts", "Timeouts"), ("retries", "Novas tentativas"),
+                     ("idempotencia", "Idempotência")]),
     ("ia", [("claude", "Claude"), ("openai", "OpenAI"), ("opencv", "OpenCV")]),
     ("infra", [("docker", "Docker"), ("portainer", "Portainer"), ("coolify", "Coolify"), ("nginx", "NGINX"),
                ("linux", "Linux"), ("githubactions", "GitHub Actions"), ("gitlab", "GitLab"),
                ("amazonwebservices", "AWS"), ("kubernetes", "Kubernetes")]),
 ]
-
-MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
 # ---------------------------------------------------------------- desenho
 
@@ -210,57 +205,20 @@ def desenhar_stack(tema) -> str:
     return svg(L, altura, [cartao(L, altura, t), *corpo], f"stack: {nomes}")
 
 
-def numero_br(n: int) -> str:
-    return f"{n:,}".replace(",", ".")
-
-
-def desenhar_estatisticas(dados, tema) -> str:
+def desenhar_linguagens(linguagens, tema) -> str:
     t, L = TEMAS[tema], 836
-    corpo = [texto(24, 34, "últimos 12 meses", 12, t["fraco"], MONO),
-             texto(L - 24, 34, f'atualizado em {dados["atualizado"]}', 12, t["fraco"], MONO, ancora="end")]
-    numeros = [(dados["contribuicoes"], "contribuições"), (dados["commits"], "commits"),
-               (dados["prs"], "pull requests"), (dados["repositorios"], "repositórios")]
-    for i, (valor, rotulo) in enumerate(numeros):
-        x = 24 + i * 197
-        corpo.append(texto(x, 80, numero_br(valor), 28, t["tinta"], peso=600))
-        corpo.append(texto(x, 102, rotulo, 12, t["fraco"], MONO))
-
-    gx, gy, passo, lado = 56, 150, 14, 11
-    ultima_col = -9
-    for col, semana in enumerate(dados["semanas"]):
-        for dia in semana:
-            linha = dia["dia_semana"]
-            corpo.append(f'<rect x="{gx + col * passo}" y="{gy + linha * passo}" width="{lado}" '
-                         f'height="{lado}" rx="2" fill="{t["niveis"][dia["nivel"]]}"/>')
-            data = dt.date.fromisoformat(dia["data"])
-            if data.day == 1 and col - ultima_col >= 3 and col > 0:
-                corpo.append(texto(gx + col * passo, gy - 8, MESES[data.month - 1], 11, t["fraco"]))
-                ultima_col = col
-    for rotulo, linha in (("seg", 1), ("qua", 3), ("sex", 5)):
-        corpo.append(texto(24, gy + linha * passo + 9, rotulo, 11, t["fraco"]))
-    base = gy + 7 * passo + 14
-    corpo.append(texto(gx, base, "contribuições contam commits, pull requests e issues, inclusive em "
-                       "repositórios privados", 11, t["fraco"]))
-    fim = gx + len(dados["semanas"]) * passo - 3
-    x = fim - largura_sans("mais", 11)
-    corpo.append(texto(x, base, "mais", 11, t["fraco"]))
-    x -= 4 + 5 * (lado + 3)
-    for nivel in range(5):
-        corpo.append(f'<rect x="{x + nivel * (lado + 3):g}" y="{base - 9}" width="{lado}" height="{lado}" '
-                     f'rx="2" fill="{t["niveis"][nivel]}"/>')
-    corpo.append(texto(x - 4, base, "menos", 11, t["fraco"], ancora="end"))
-
-    yb, largura_barra = base + 22, L - 48
+    corpo = [texto(24, 34, "linguagens", 12, t["fraco"], MONO)]
+    yb, largura_barra = 52, L - 48
     corpo.append(f'<clipPath id="barra-{tema}"><rect x="24" y="{yb}" width="{largura_barra}" '
                  f'height="8" rx="4"/></clipPath><g clip-path="url(#barra-{tema})">')
     x = 24.0
-    for nome, pct, cor in dados["linguagens"]:
+    for nome, pct, cor in linguagens:
         larg = largura_barra * pct / 100
         corpo.append(f'<rect x="{x:g}" y="{yb}" width="{max(larg - 2, 1):g}" height="8" fill="{cor}"/>')
         x += larg
     corpo.append("</g>")
     x, yl = 24.0, yb + 30
-    for nome, pct, cor in dados["linguagens"]:
+    for nome, pct, cor in linguagens:
         valor = f"{pct:.1f}".replace(".", ",").replace(",0", "") + "%"
         corpo.append(f'<circle cx="{x + 4:g}" cy="{yl - 4}" r="4" fill="{cor}"/>')
         # nome e percentual no mesmo <text>: o navegador encosta um no outro sozinho
@@ -269,8 +227,7 @@ def desenhar_estatisticas(dados, tema) -> str:
                      f'<tspan fill="{t["fraco"]}"> {valor}</tspan></text>')
         x += 14 + largura_sans(nome, 12, True) + largura_sans(" " + valor, 12) + 20
     altura = yl + 24
-    resumo = (f'{numero_br(dados["contribuicoes"])} contribuições, {numero_br(dados["commits"])} commits e '
-              f'{dados["prs"]} pull requests nos últimos 12 meses')
+    resumo = "linguagens: " + ", ".join(f"{nome} {pct:g}%" for nome, pct, _ in linguagens)
     return svg(L, altura, [cartao(L, altura, t), *corpo], resumo)
 
 
@@ -296,61 +253,19 @@ def graphql(token: str, consulta: str, variaveis: dict | None = None) -> dict:
     raise AssertionError("inalcançável")
 
 
-CONSULTA_PERFIL = """
+CONSULTA_LINGUAGENS = """
 query($login: String!) {
   user(login: $login) {
-    id
-    contributionsCollection {
-      contributionCalendar {
-        totalContributions
-        weeks { contributionDays { date weekday contributionLevel } }
-      }
-    }
     repositories(ownerAffiliations: OWNER, isFork: false, first: 100) {
-      totalCount
-      nodes {
-        name
-        languages(first: 20) { edges { size node { name color } } }
-      }
-    }
-    repositoriesContributedTo(first: 100, includeUserRepositories: false,
-                              contributionTypes: [COMMIT, PULL_REQUEST]) {
-      nodes { nameWithOwner }
+      nodes { languages(first: 20) { edges { size node { name color } } } }
     }
   }
 }"""
 
-NIVEIS = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
 
-
-def buscar(token: str) -> dict:
-    hoje = dt.datetime.now(dt.timezone.utc)
-    desde = hoje - dt.timedelta(days=365)
-    perfil = graphql(token, CONSULTA_PERFIL, {"login": USUARIO})["user"]
-    calendario = perfil["contributionsCollection"]["contributionCalendar"]
-    repos = perfil["repositories"]["nodes"]
-
-    # A API resume os privados como "contribuições restritas"; o total de commits
-    # sai do histórico de cada repositório (os próprios e os de terceiros em que ele
-    # contribui), contando só os commits deste usuário.
-    alvos = [(USUARIO, r["name"]) for r in repos] + [
-        tuple(r["nameWithOwner"].split("/", 1)) for r in perfil["repositoriesContributedTo"]["nodes"]]
-    apelidos = "\n".join(
-        f'r{i}: repository(owner: "{dono}", name: "{nome}") {{ defaultBranchRef {{ target {{ '
-        f'... on Commit {{ history(since: $desde, author: {{id: $id}}) {{ totalCount }} }} }} }} }}'
-        for i, (dono, nome) in enumerate(alvos))
-    historicos = graphql(token, f"query($desde: GitTimestamp!, $id: ID!) {{ {apelidos} }}",
-                         {"desde": desde.isoformat(), "id": perfil["id"]})
-    def contar(repo: dict | None) -> int:  # repositório vazio não tem branch: conta zero
-        alvo = ((repo or {}).get("defaultBranchRef") or {}).get("target") or {}
-        return (alvo.get("history") or {}).get("totalCount", 0)
-
-    commits = sum(contar(h) for h in historicos.values())
-
-    busca = f"author:{USUARIO} is:pr created:>={desde.date().isoformat()}"
-    prs = graphql(token, "query($q: String!) { search(query: $q, type: ISSUE, first: 1) { issueCount } }",
-                  {"q": busca})["search"]["issueCount"]
-
+def buscar(token: str) -> list[tuple[str, float, str]]:
+    """As cinco linguagens com mais código (em bytes) somando todos os repositórios."""
+    repos = graphql(token, CONSULTA_LINGUAGENS, {"login": USUARIO})["user"]["repositories"]["nodes"]
     tamanhos: dict[str, list] = {}
     for r in repos:
         for aresta in r["languages"]["edges"]:
@@ -362,15 +277,7 @@ def buscar(token: str) -> dict:
     resto = round(100 - sum(p for _, p, _ in linguagens), 1)
     if resto > 0:
         linguagens.append(("outras", resto, "#8c959f"))
-
-    semanas = [[{"data": d["date"], "dia_semana": d["weekday"], "nivel": NIVEIS[d["contributionLevel"]]}
-                for d in s["contributionDays"]] for s in calendario["weeks"]]
-    return {
-        "atualizado": hoje.astimezone(dt.timezone(dt.timedelta(hours=-3))).strftime("%d/%m/%Y"),
-        "contribuicoes": calendario["totalContributions"], "commits": commits, "prs": prs,
-        "repositorios": perfil["repositories"]["totalCount"] + len(perfil["repositoriesContributedTo"]["nodes"]),
-        "semanas": semanas, "linguagens": linguagens,
-    }
+    return linguagens
 
 
 # ---------------------------------------------------------------- saída
@@ -388,13 +295,12 @@ def main() -> None:
         gravar(f"stack-{tema}.svg", desenhar_stack(tema))
     token = os.environ.get("GH_TOKEN")
     if not token:
-        print("sem GH_TOKEN: estatísticas mantidas como estão")
+        print("sem GH_TOKEN: linguagens mantidas como estão")
         return
-    dados = buscar(token)
+    linguagens = buscar(token)
     for tema in TEMAS:
-        gravar(f"estatisticas-{tema}.svg", desenhar_estatisticas(dados, tema))
-    print(f'{dados["contribuicoes"]} contribuições, {dados["commits"]} commits, {dados["prs"]} PRs, '
-          f'{dados["repositorios"]} repositórios')
+        gravar(f"linguagens-{tema}.svg", desenhar_linguagens(linguagens, tema))
+    print(", ".join(f"{nome} {pct:g}%" for nome, pct, _ in linguagens))
 
 
 if __name__ == "__main__":
